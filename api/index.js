@@ -79,7 +79,7 @@ async function route(req,res) {
   }
   const url = new URL(req.url,"https://api.trove.local");
   const routedPath = url.searchParams.get("path");
-  const path = routedPath ? "/api/" + routedPath.replace(/^\\/+|\\/+$/g,"") : (url.pathname.replace(/\\/+$/,"") || "/");
+  const path = routedPath ? "/api/" + routedPath.split("/").filter(Boolean).join("/") : (url.pathname.endsWith("/") ? url.pathname.slice(0,-1) : url.pathname);
   if (path === "/api" || path === "/api/health" || path === "/health") {
     return send(res,200,{ok:true,service:"Trove Solar System API",version:"1.0.0",status:"healthy",providers:["NASA/JPL Horizons","NASA/JPL Small-Body Database"],positionModel:"JPL Keplerian approximate elements (1800-2050)",timestamp:new Date().toISOString()});
   }
