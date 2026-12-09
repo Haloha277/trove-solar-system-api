@@ -1,6 +1,5 @@
 const AU_KM = 149597870.7;
 const DAY_MS = 86400000;
-const J2000 = Date.UTC(2000, 0, 1, 12);
 const PLANETS = [
   {slug:"mercury",name:"Mercury",type:"planet",order:1,horizonsId:"199",radiusKm:2439.7,massKg:3.3011e23,gravity:3.7,dayHours:1407.6,yearDays:87.969,moons:0,albedo:0.142,description:"The smallest planet and the closest planet to the Sun.",color:"#9b9186",elements:[0.38709927,0.00000037,0.20563593,0.00001906,7.00497902,-0.00594749,252.25032350,149472.67411175,77.45779628,0.16047689,48.33076593,-0.12534081]},
   {slug:"venus",name:"Venus",type:"planet",order:2,horizonsId:"299",radiusKm:6051.8,massKg:4.8675e24,gravity:8.87,dayHours:5832.5,yearDays:224.701,moons:0,albedo:0.689,description:"A rocky planet with a dense carbon-dioxide atmosphere and extreme surface temperatures.",color:"#d8a66a",elements:[0.72333566,0.00000390,0.00677672,-0.00004107,3.39467605,-0.00078890,181.97909950,58517.81538729,131.60246718,0.00268329,76.67984255,-0.27769418]},
@@ -44,10 +43,14 @@ function validDate(value, fallback) {
   return d;
 }
 function send(res, status, body) {
+  res.setHeader("Access-Control-Allow-Origin","*");
+  res.setHeader("Access-Control-Allow-Methods","GET, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers","Content-Type");
   res.statusCode = status;
   res.setHeader("Content-Type","application/json; charset=utf-8");
   res.setHeader("Cache-Control", status < 400 ? "public, s-maxage=300, stale-while-revalidate=600" : "no-store");
-  res.end(JSON.stringify(body));
+  if (status === 204 || res.__head) res.end();
+  else res.end(JSON.stringify(body));
 }
 async function fetchJson(url, timeoutMs=11000) {
   const controller = new AbortController();
@@ -68,6 +71,8 @@ function apiError(err) {
   return {ok:false,error:{code:status===400?"BAD_REQUEST":status===404?"NOT_FOUND":status===504?"UPSTREAM_TIMEOUT":"UPSTREAM_ERROR",message:status>=500?"The astronomy data provider is temporarily unavailable. Please retry.":err.message}};
 }
 async function route(req,res) {
+  if (req.method === "OPTIONS") return send(res,204,{});
+  res.__head = req.method === "HEAD";
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.setHeader("Allow","GET, HEAD");
     return send(res,405,{ok:false,error:{code:"METHOD_NOT_ALLOWED",message:"Only GET is supported."}});
@@ -126,7 +131,7 @@ async function route(req,res) {
     if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 50) throw Object.assign(new Error("limit must be an integer from 1 to 50."),{status:400});
     const params = new URLSearchParams({fields:"spkid,full_name,kind,pdes,name,class,neo,pha,moid,epoch,e,a,q,i,om,w,ma,per,ad,H,diameter",sort:"-moid",limit:String(rawLimit)});
     const neo = url.searchParams.get("neo");
-    if (neo === "1" || neo === "true") params.set("neo","Y");
+    if (neo === "1" || neo === "true") params.set("sb-group","neo");
     const kind = url.searchParams.get("kind");
     if (kind === "asteroid" || kind === "comet") params.set("sb-kind",kind==="asteroid"?"a":"c");
     const data = await fetchJson("https://ssd-api.jpl.nasa.gov/sbdb_query.api?"+params.toString());
@@ -134,6 +139,8 @@ async function route(req,res) {
   }
   return send(res,404,{ok:false,error:{code:"NOT_FOUND",message:"Route not found."},availableRoutes:["/api/health","/api/bodies","/api/bodies/detail?slug=mars","/api/positions?date=2026-12-10","/api/ephemeris?target=499&start=2026-12-10&stop=2026-12-15","/api/small-bodies/search?q=Apophis","/api/small-bodies/detail?designation=99942","/api/small-bodies/query?neo=1&limit=10"]});
 }
+export const config = { maxDuration: 15 };
+
 export default async function handler(req,res) {
   try { await route(req,res); }
   catch (err) { const out=apiError(err); return send(res,out.error.code==="BAD_REQUEST"?400:out.error.code==="UPSTREAM_TIMEOUT"?504:out.error.code==="NOT_FOUND"?404:err.status===502?502:500,out); }
