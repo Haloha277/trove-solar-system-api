@@ -19,6 +19,11 @@ async function call(url,method="GET") {
   return res;
 }
 
+test("CORS preflight is accepted", async () => {
+  const res = await call("/api/health","OPTIONS");
+  assert.equal(res.statusCode,204);
+  assert.equal(res.headers["access-control-allow-origin"],"*");
+});
 test("health endpoint returns healthy service metadata", async () => {
   const res = await call("/api/health");
   assert.equal(res.statusCode,200);
